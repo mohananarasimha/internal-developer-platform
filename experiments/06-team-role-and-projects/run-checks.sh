@@ -3,7 +3,12 @@
 # lets a team's Applications deploy.
 #
 #   run-checks.sh rbac <label>    # can-i matrix for a payments-team developer -> results/rbac-<label>.jsonl
+#   run-checks.sh edit            # same matrix for the built-in edit role, in a throwaway namespace
 #   run-checks.sh argo            # cross-team and guardrail-kind Applications -> results/argo.jsonl
+#   run-checks.sh state           # RoleBindings, AppProjects and Applications -> results/state.jsonl
+#
+# Subresources are checked with --subresource: `auth can-i create pods/exec` would ask about
+# a pod *named* exec, not the exec subresource.
 #
 # Identity is impersonated (--as/--as-group). Test Applications have no resources finalizer,
 # so deleting them never deletes cluster objects.
@@ -19,34 +24,54 @@ dev() { k --as=dev@payments.example --as-group=team:payments-team "$@"; }
 
 row() { python3 -c 'import json,sys; print(json.dumps(dict(zip(sys.argv[1::2], sys.argv[2::2]))))' "$@"; }
 
+# "<verb> <resource> [subresource]"; checked in OWN_NS unless prefixed with "other:".
+CHECKS=(
+  "delete networkpolicies"
+  "create networkpolicies"
+  "delete resourcequotas"
+  "create rolebindings"
+  "patch deployments"
+  "create deployments"
+  "patch deployments scale"
+  "delete pods"
+  "create pods exec"
+  "get pods log"
+  "get secrets"
+  "create secrets"
+  "other:get secrets"
+  "other:delete pods"
+)
+
+matrix() {
+  local out="$1" own="$2" other="$3"
+  shift 3
+  local c ns verb res sub answer
+  for c in "${CHECKS[@]}"; do
+    ns="${own}"
+    if [[ "${c}" == other:* ]]; then ns="${other}"; c="${c#other:}"; fi
+    read -r verb res sub <<< "${c}"
+    answer="$(k "$@" -n "${ns}" auth can-i "${verb}" "${res}" ${sub:+--subresource="${sub}"} 2>/dev/null || true)"
+    row namespace "${ns}" verb "${verb}" resource "${res}${sub:+/${sub}}" allowed "${answer}" | tee -a "${out}"
+  done
+}
+
 rbac() {
   local out="${RESULTS}/rbac-$1.jsonl"
   : > "${out}"
-  local checks=(
-    "payments-team-staging delete networkpolicies"
-    "payments-team-staging create networkpolicies"
-    "payments-team-staging delete resourcequotas"
-    "payments-team-staging create rolebindings"
-    "payments-team-staging patch deployments"
-    "payments-team-staging create deployments"
-    "payments-team-staging patch deployments/scale"
-    "payments-team-staging delete pods"
-    "payments-team-staging create pods/exec"
-    "payments-team-staging get pods/log"
-    "payments-team-staging get secrets"
-    "payments-team-staging create secrets"
-    "ledger-team-staging get secrets"
-    "ledger-team-staging delete pods"
-  )
-  local c ns verb res answer
-  for c in "${checks[@]}"; do
-    read -r ns verb res <<< "${c}"
-    answer="$(dev -n "${ns}" auth can-i "${verb}" "${res}" 2>/dev/null || true)"
-    row namespace "${ns}" verb "${verb}" resource "${res}" allowed "${answer}" | tee -a "${out}"
-  done
+  matrix "${out}" payments-team-staging ledger-team-staging \
+    --as=dev@payments.example --as-group=team:payments-team
   local bindings
   bindings="$(k -n payments-team-staging get rolebindings -o jsonpath='{range .items[*]}{.metadata.name}={.roleRef.name} {end}')"
   row check rolebindings namespace payments-team-staging value "${bindings}" | tee -a "${out}"
+}
+
+edit() {
+  local out="${RESULTS}/rbac-edit-role.jsonl" ns=exp06-edit-check
+  : > "${out}"
+  k create namespace "${ns}" >/dev/null
+  k -n "${ns}" create rolebinding edit-check --clusterrole=edit --group=team:exp06-edit >/dev/null
+  matrix "${out}" "${ns}" ledger-team-staging --as=dev@exp06.example --as-group=team:exp06-edit
+  k delete namespace "${ns}" --wait=false >/dev/null
 }
 
 test_app() {
@@ -86,7 +111,7 @@ print(json.dumps({
     "operation_phase": op.get("phase"),
     "operation_message": (op.get("message") or "")[:400],
     "synced_resources": [
-        f"{r.get(\"kind\")}/{r.get(\"name\")}:{r.get(\"status\")}"
+        "%s/%s:%s: %s" % (r.get("kind"), r.get("name"), r.get("status"), r.get("message", "")[:160])
         for r in (op.get("syncResult") or {}).get("resources", [])
     ],
 }))'
@@ -112,8 +137,25 @@ argo() {
     | tee -a "${out}"
 }
 
+state() {
+  local out="${RESULTS}/state.jsonl" ns
+  : > "${out}"
+  for ns in payments-team-staging payments-team-prod ledger-team-staging ledger-team-prod; do
+    row check rolebindings namespace "${ns}" \
+      value "$(k -n "${ns}" get rolebindings -o jsonpath='{range .items[*]}{.metadata.name}={.roleRef.name} {end}')" \
+      | tee -a "${out}"
+  done
+  row check appprojects value "$(k -n argocd get appprojects -o jsonpath='{range .items[*]}{.metadata.name} {end}')" \
+    | tee -a "${out}"
+  row check applications \
+    value "$(k -n argocd get applications -o jsonpath='{range .items[*]}{.metadata.name}:{.spec.project}:{.status.sync.status}/{.status.health.status}:{.status.sync.revision} {end}')" \
+    | tee -a "${out}"
+}
+
 case "${MODE}" in
   rbac) rbac "${2:?label}" ;;
+  edit) edit ;;
   argo) argo ;;
-  *) echo "Usage: $0 rbac <label> | argo" >&2; exit 1 ;;
+  state) state ;;
+  *) echo "Usage: $0 rbac <label> | edit | argo | state" >&2; exit 1 ;;
 esac

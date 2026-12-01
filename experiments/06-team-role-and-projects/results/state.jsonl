@@ -1,0 +1,6 @@
+{"check": "rolebindings", "namespace": "payments-team-staging", "value": "team-developer=idp-team-developer "}
+{"check": "rolebindings", "namespace": "payments-team-prod", "value": "team-developer=idp-team-developer "}
+{"check": "rolebindings", "namespace": "ledger-team-staging", "value": "team-developer=idp-team-developer "}
+{"check": "rolebindings", "namespace": "ledger-team-prod", "value": "team-developer=idp-team-developer "}
+{"check": "appprojects", "value": "default team-ledger-team team-payments-team "}
+{"check": "applications", "value": "idp-tenants:default:Synced/Healthy:d416abc55f838a70dfc311fd69e171f4200d7e50 prod-ledger-api:team-ledger-team:Synced/Healthy:d416abc55f838a70dfc311fd69e171f4200d7e50 prod-payments-api:team-payments-team:Synced/Healthy:d416abc55f838a70dfc311fd69e171f4200d7e50 staging-ledger-api:team-ledger-team:Synced/Healthy:d416abc55f838a70dfc311fd69e171f4200d7e50 staging-payments-api:team-payments-team:Synced/Healthy:d416abc55f838a70dfc311fd69e171f4200d7e50 "}
