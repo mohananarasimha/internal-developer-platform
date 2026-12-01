@@ -221,5 +221,10 @@ def test_cli_render_tenants_writes_every_team_and_env(tmp_path: Path) -> None:
         "payments-team/staging/tenant.yaml",
     ]
 
-    res = runner.invoke(app, ["render-tenants", "--teams-dir", str(tmp_path / "missing")])
+    failed_out = tmp_path / "failed"
+    res = runner.invoke(
+        app,
+        ["render-tenants", "--teams-dir", str(tmp_path / "missing"), "--out-dir", str(failed_out)],
+    )
     assert res.exit_code == 2
+    assert not failed_out.exists()

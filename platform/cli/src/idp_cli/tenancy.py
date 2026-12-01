@@ -406,8 +406,9 @@ def _write(target: Path, docs: list[dict[str, Any]]) -> Path:
 def render_tenants(teams_dir: Path, out_dir: Path) -> list[Path]:
     """Write the shared team ClusterRole, then per team an AppProject and one
     ``<team>/<env>/tenant.yaml`` per environment."""
+    teams = load_teams(teams_dir)
     written = [_write(out_dir / "_platform" / "team-role.yaml", [build_team_role()])]
-    for name, team in load_teams(teams_dir).items():
+    for name, team in teams.items():
         written.append(_write(out_dir / name / "appproject.yaml", [build_team_project(team)]))
         for env in ALL_ENVIRONMENTS:
             target = out_dir / name / env / "tenant.yaml"
