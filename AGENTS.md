@@ -14,7 +14,7 @@ This repository implements a declarative Kubernetes golden path (`service.yaml` 
 - `platform/charts/web-service/`: Standardized Helm chart enforcing hardened `securityContext`, probes, PDB, HPA, and Prometheus scrape annotations.
 - `services/<name>/service.yaml`: Developer-owned service intent declarations.
 - `rendered/<env>/<name>/`: Deterministic rendered Helm values and Kubernetes manifests checked into Git and drift-verified in CI.
-- `teams/<team>.yaml` -> `rendered-tenants/<team>/<env>/tenant.yaml`: platform-owned tenant namespace `<team>-<env>` (RBAC, quota, LimitRange, NetworkPolicy). A service's `metadata.owner` must name a team; it deploys only into that team's namespace.
+- `teams/<team>.yaml` -> `rendered-tenants/<team>/<env>/tenant.yaml`: platform-owned tenant namespace `<team>-<env>` (RBAC, quota, LimitRange, NetworkPolicy), plus `rendered-tenants/<team>/appproject.yaml` (Argo CD AppProject `team-<team>`) and the shared `rendered-tenants/_platform/team-role.yaml`. A service's `metadata.owner` must name a team; it deploys only into that team's namespace. If the chart starts rendering a new kind, add it to `SERVICE_KINDS` in `tenancy.py` (a test enforces this), or Argo CD will refuse to sync it. Never grant teams write access to NetworkPolicy, ResourceQuota, LimitRange or RBAC.
 - `experiments/`: Controlled platform experiments with reproducible fixtures and recorded observations.
 
 ## Schema & Policy Invariants

@@ -1,9 +1,11 @@
 """Team tenancy: TeamSpec schema and the per-environment namespace bundle the platform owns.
 
 Each team gets one namespace per environment, named ``<team>-<env>``, containing:
-restricted Pod Security labels, a RoleBinding of the built-in ``edit`` ClusterRole to the
-team's group, a ResourceQuota, a LimitRange, and ingress NetworkPolicies that deny traffic
-from other namespaces unless the team lists the caller in ``allowIngressFrom``.
+restricted Pod Security labels, a RoleBinding of the platform ``idp-team-developer``
+ClusterRole to the team's group, a ResourceQuota, a LimitRange, and ingress NetworkPolicies
+that deny traffic from other namespaces unless the team lists the caller in
+``allowIngressFrom``. Each team also gets an Argo CD AppProject limited to its own
+namespaces and to the kinds the service chart renders.
 """
 
 from __future__ import annotations
@@ -25,6 +27,62 @@ PSA_LABELS: dict[str, str] = {
     for mode in ("enforce", "warn", "audit")
     for suffix, value in (("", "restricted"), ("-version", "latest"))
 }
+TEAM_ROLE = "idp-team-developer"
+ARGOCD_NAMESPACE = "argocd"
+REPO_URL = "https://github.com/mohananarasimha/internal-developer-platform.git"
+PROJECT_LABEL = {"idp.local/component": "argocd-project"}
+# Exactly the kinds platform/charts/web-service renders. Anything else in a service
+# Application (Namespace, RBAC, NetworkPolicy, quota, cluster-scoped objects) is refused
+# by Argo CD at sync time, even if it reaches rendered/ without going through the renderer.
+SERVICE_KINDS: tuple[tuple[str, str], ...] = (
+    ("apps", "Deployment"),
+    ("", "Service"),
+    ("autoscaling", "HorizontalPodAutoscaler"),
+    ("policy", "PodDisruptionBudget"),
+)
+_READ = ["get", "list", "watch"]
+# Deployments are owned by Argo CD; people read and debug them. NetworkPolicy, RBAC,
+# ResourceQuota and LimitRange are readable but not writable: they are the tenant boundary.
+TEAM_ROLE_RULES: list[dict[str, Any]] = [
+    {
+        "apiGroups": [""],
+        "resources": [
+            "pods",
+            "pods/log",
+            "services",
+            "endpoints",
+            "configmaps",
+            "secrets",
+            "events",
+            "persistentvolumeclaims",
+            "serviceaccounts",
+            "resourcequotas",
+            "limitranges",
+        ],
+        "verbs": _READ,
+    },
+    {"apiGroups": [""], "resources": ["pods"], "verbs": ["delete"]},
+    {"apiGroups": [""], "resources": ["pods/exec", "pods/portforward"], "verbs": ["create"]},
+    {
+        "apiGroups": ["apps"],
+        "resources": ["deployments", "replicasets", "statefulsets", "daemonsets"],
+        "verbs": _READ,
+    },
+    {
+        "apiGroups": ["apps"],
+        "resources": ["deployments/scale"],
+        "verbs": ["get", "patch", "update"],
+    },
+    {"apiGroups": ["batch"], "resources": ["jobs", "cronjobs"], "verbs": _READ},
+    {"apiGroups": ["autoscaling"], "resources": ["horizontalpodautoscalers"], "verbs": _READ},
+    {"apiGroups": ["policy"], "resources": ["poddisruptionbudgets"], "verbs": _READ},
+    {
+        "apiGroups": ["networking.k8s.io"],
+        "resources": ["networkpolicies", "ingresses"],
+        "verbs": _READ,
+    },
+    {"apiGroups": ["discovery.k8s.io"], "resources": ["endpointslices"], "verbs": _READ},
+]
 LIMIT_RANGE_DEFAULTS: dict[str, dict[str, str]] = {
     "defaultRequest": {"cpu": "100m", "memory": "128Mi"},
     "default": {"cpu": "250m", "memory": "256Mi"},
@@ -188,16 +246,22 @@ def build_tenant_manifests(team: TeamSpec, env: EnvironmentName) -> list[dict[st
         {
             "apiVersion": "v1",
             "kind": "Namespace",
-            "metadata": {"name": ns, "labels": {**labels, **PSA_LABELS}},
+            "metadata": {
+                "name": ns,
+                "labels": {**labels, **PSA_LABELS},
+                # idp-tenants prunes, so renamed or removed RBAC and policies are cleaned
+                # up; a namespace may still hold workloads, so it is never pruned.
+                "annotations": {"argocd.argoproj.io/sync-options": "Prune=false"},
+            },
         },
         {
             "apiVersion": "rbac.authorization.k8s.io/v1",
             "kind": "RoleBinding",
-            "metadata": meta("team-edit"),
+            "metadata": meta("team-developer"),
             "roleRef": {
                 "apiGroup": "rbac.authorization.k8s.io",
                 "kind": "ClusterRole",
-                "name": "edit",
+                "name": TEAM_ROLE,
             },
             "subjects": [
                 {
@@ -283,17 +347,69 @@ def build_tenant_manifests(team: TeamSpec, env: EnvironmentName) -> list[dict[st
     return docs
 
 
+def build_team_role() -> dict[str, Any]:
+    """The ClusterRole every team's RoleBinding grants, inside its own namespaces only."""
+    return {
+        "apiVersion": "rbac.authorization.k8s.io/v1",
+        "kind": "ClusterRole",
+        "metadata": {
+            "name": TEAM_ROLE,
+            "labels": {"app.kubernetes.io/managed-by": "idp-platform"},
+        },
+        "rules": TEAM_ROLE_RULES,
+    }
+
+
+def team_project(team: str) -> str:
+    return f"team-{team}"
+
+
+def build_team_project(team: TeamSpec) -> dict[str, Any]:
+    """Argo CD AppProject: the team's Applications may only target its own namespaces."""
+    name = team.metadata.name
+    return {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "AppProject",
+        "metadata": {
+            "name": team_project(name),
+            "namespace": ARGOCD_NAMESPACE,
+            "labels": {
+                "app.kubernetes.io/managed-by": "idp-platform",
+                "idp.local/team": name,
+                **PROJECT_LABEL,
+            },
+        },
+        "spec": {
+            "description": f"Service Applications owned by {name}",
+            "sourceRepos": [REPO_URL],
+            "destinations": [
+                {
+                    "server": "https://kubernetes.default.svc",
+                    "namespace": tenant_namespace(name, env),
+                }
+                for env in ALL_ENVIRONMENTS
+            ],
+            "clusterResourceWhitelist": [],
+            "namespaceResourceWhitelist": [{"group": g, "kind": k} for g, k in SERVICE_KINDS],
+        },
+    }
+
+
+def _write(target: Path, docs: list[dict[str, Any]]) -> Path:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        yaml.safe_dump_all(docs, sort_keys=False, default_flow_style=False), encoding="utf-8"
+    )
+    return target
+
+
 def render_tenants(teams_dir: Path, out_dir: Path) -> list[Path]:
-    """Write ``<out_dir>/<team>/<env>/tenant.yaml`` for every team and environment."""
-    written = []
+    """Write the shared team ClusterRole, then per team an AppProject and one
+    ``<team>/<env>/tenant.yaml`` per environment."""
+    written = [_write(out_dir / "_platform" / "team-role.yaml", [build_team_role()])]
     for name, team in load_teams(teams_dir).items():
+        written.append(_write(out_dir / name / "appproject.yaml", [build_team_project(team)]))
         for env in ALL_ENVIRONMENTS:
             target = out_dir / name / env / "tenant.yaml"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            docs = build_tenant_manifests(team, env)
-            target.write_text(
-                yaml.safe_dump_all(docs, sort_keys=False, default_flow_style=False),
-                encoding="utf-8",
-            )
-            written.append(target)
+            written.append(_write(target, build_tenant_manifests(team, env)))
     return written

@@ -12,11 +12,13 @@ metadata:
     pod-security.kubernetes.io/warn-version: latest
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/audit-version: latest
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: team-edit
+  name: team-developer
   namespace: ledger-team-prod
   labels:
     app.kubernetes.io/managed-by: idp-platform
@@ -25,7 +27,7 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: edit
+  name: idp-team-developer
 subjects:
 - apiGroup: rbac.authorization.k8s.io
   kind: Group

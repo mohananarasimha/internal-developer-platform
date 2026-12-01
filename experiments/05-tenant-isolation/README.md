@@ -81,6 +81,10 @@ So a team can remove the deny-ingress policy on its own namespaces, which opens 
 
 Namespace-per-team is what makes RBAC, NetworkPolicy and quota meaningful. Put two teams in one namespace and all three controls can only be all-or-nothing. The platform should own the guardrail objects in each tenant namespace, and should not grant teams a role that can edit them. Here, `edit` still could (NetworkPolicy), and Argo CD self-heal is a backstop for that, not a substitute.
 
+## FOLLOW-UP
+
+[Experiment 06](../06-team-role-and-projects/README.md) replaces `edit` with a platform role that cannot write NetworkPolicies and adds per-team Argo CD AppProjects. With that role, the payments developer can no longer create the runaway Deployment used by the quota probe (Deployments are created only through Argo CD), so `run-experiment.sh tenant` would now record that row as Forbidden. The results above were measured with `edit` and were not re-run.
+
 ## LIMITATIONS
 
 - Identities are impersonated (`--as`, `--as-group`). There is no real identity provider or OIDC group mapping on kind.

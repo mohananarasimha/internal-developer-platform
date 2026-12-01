@@ -65,7 +65,9 @@ kind load docker-image "${IMAGE_TAG}" --name "${CLUSTER_NAME}"
 
 # Tenants first: service Applications use CreateNamespace=false and need these namespaces.
 echo "==> Applying tenant namespaces, RBAC, quotas, and NetworkPolicies (rendered-tenants/)"
-kubectl --context "${KUBE_CONTEXT}" apply -R -f "${REPO_ROOT}/rendered-tenants"
+# AppProjects need Argo CD's CRDs, so they are applied after the Argo CD install below.
+kubectl --context "${KUBE_CONTEXT}" apply -R -f "${REPO_ROOT}/rendered-tenants" \
+  -l 'idp.local/component!=argocd-project'
 
 synthetic_secret() {
   local ns="$1" name="$2"
@@ -96,6 +98,9 @@ if [[ "${WITH_ARGOCD}" == "true" ]]; then
   kubectl --context "${KUBE_CONTEXT}" -n argocd rollout status deployment/argocd-server --timeout=300s
   echo "==> Switching Argo CD to annotation-based resource tracking"
   kubectl --context "${KUBE_CONTEXT}" apply -f "${REPO_ROOT}/gitops/argocd/argocd-cm.yaml"
+  echo "==> Applying per-team AppProjects"
+  kubectl --context "${KUBE_CONTEXT}" apply -R -f "${REPO_ROOT}/rendered-tenants" \
+    -l 'idp.local/component=argocd-project'
   echo "==> Applying platform tenants Application"
   kubectl --context "${KUBE_CONTEXT}" apply -f "${REPO_ROOT}/gitops/argocd/tenants-application.yaml"
   echo "==> Applying GitOps ApplicationSet"

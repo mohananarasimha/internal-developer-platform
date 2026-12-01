@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: team-ledger-team
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: idp-platform
+    idp.local/team: ledger-team
+    idp.local/component: argocd-project
+spec:
+  description: Service Applications owned by ledger-team
+  sourceRepos:
+  - https://github.com/mohananarasimha/internal-developer-platform.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: ledger-team-staging
+  - server: https://kubernetes.default.svc
+    namespace: ledger-team-prod
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: Service
+  - group: autoscaling
+    kind: HorizontalPodAutoscaler
+  - group: policy
+    kind: PodDisruptionBudget

@@ -36,13 +36,15 @@ Each team declares itself once in `teams/<team>.yaml` (identity group, per-envir
 | Object | Effect |
 | --- | --- |
 | Namespace labels | Pod Security Admission `restricted` (enforce, warn, audit); `idp.local/team`, `idp.local/environment` |
-| RoleBinding `team-edit` | Built-in `edit` ClusterRole for the team's group, in its own namespaces only |
+| RoleBinding `team-developer` | Platform ClusterRole `idp-team-developer` for the team's group, in its own namespaces only: read workloads, logs and Secrets; delete pods; exec and port-forward; scale Deployments. NetworkPolicy, quota and LimitRange are read-only and RBAC is not granted at all, so a team cannot loosen its own boundary. Workload specs are changed through Git (Argo CD), not by hand |
 | ResourceQuota `team-quota` | CPU/memory requests and limits, pod count; `services.loadbalancers: 0`, `services.nodeports: 0` |
 | LimitRange `team-defaults` | Default container requests/limits (small profile) for pods that do not set them |
 | NetworkPolicy `default-deny-ingress` + `allow-same-namespace` | Pods accept traffic only from their own namespace |
 | NetworkPolicy `allow-from-peer-teams` | Only when `allowIngressFrom` is set: ingress from the listed teams' namespaces in the same environment |
 
-Argo CD Application `idp-tenants` syncs `rendered-tenants/` with `prune: false`, so deleting a team file never deletes a namespace that still holds workloads.
+Each team also gets an Argo CD AppProject `team-<team>` (`rendered-tenants/<team>/appproject.yaml`), and the ApplicationSet puts every service Application in its owner's project. The project allows only the team's two namespaces, no cluster-scoped objects, and only the kinds the chart renders (Deployment, Service, HorizontalPodAutoscaler, PodDisruptionBudget). Argo CD enforces this at sync time, independently of CI and the renderer.
+
+Argo CD Application `idp-tenants` syncs `rendered-tenants/` with `prune: true`, so renamed or removed RBAC and policies are cleaned up. Namespaces are annotated `argocd.argoproj.io/sync-options: Prune=false`, so deleting a team file never deletes a namespace that still holds workloads.
 
 ### Deterministic Sizing Profiles
 
