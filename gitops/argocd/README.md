@@ -6,14 +6,16 @@ This directory defines the Argo CD Applications that reconcile platform-owned te
 
 - `tenants-application.yaml`: Application `idp-tenants` syncing `rendered-tenants/` (rendered by `idp render-tenants` from `teams/*.yaml`). Each team gets one namespace per environment, `<team>-<env>`, with:
   - Pod Security Admission `restricted`. The `web-service` chart renders workloads that pass it without exemptions.
-  - A RoleBinding of the `edit` ClusterRole to the team's group.
+  - A RoleBinding of the platform `idp-team-developer` ClusterRole (`rendered-tenants/_platform/team-role.yaml`) to the team's group. It has no write access to NetworkPolicy, quota, LimitRange or RBAC.
   - A ResourceQuota, which also forbids LoadBalancer and NodePort Services.
   - A LimitRange with default container requests and limits.
   - NetworkPolicies that deny ingress from other namespaces except teams listed in `allowIngressFrom`, in the same environment.
 
-  `prune: false`: removing a team from Git never deletes a namespace automatically.
+  Plus one AppProject per team (`rendered-tenants/<team>/appproject.yaml`): destinations limited to the team's namespaces, no cluster-scoped kinds, and only the kinds the chart renders.
+
+  `prune: true`, but Namespaces carry `argocd.argoproj.io/sync-options: Prune=false`: removing a team from Git never deletes a namespace automatically, while stale RBAC and policies are pruned.
 - `argocd-cm.yaml`: Sets `application.resourceTrackingMethod: annotation` in `argocd/argocd-cm`. Applied by `platform/kind/bootstrap.sh --with-argocd` right after installing Argo CD `v2.14.2`.
-- `applicationset.yaml`: Uses Argo CD's Git files generator over `rendered/*/*/values.yaml` (`rendered/<env>/<service>`). It reconciles `manifests.yaml` into the `namespace` recorded in that values file, which is the owning team's tenant namespace, with `prune: true`, `selfHeal: true`, and `CreateNamespace=false`.
+- `applicationset.yaml`: Uses Argo CD's Git files generator over `rendered/*/*/values.yaml` (`rendered/<env>/<service>`). It reconciles `manifests.yaml` into the `namespace` recorded in that values file, which is the owning team's tenant namespace, in AppProject `team-<owner>`, with `prune: true`, `selfHeal: true`, and `CreateNamespace=false`.
 
 ## Key Design Decisions
 
@@ -33,4 +35,4 @@ In this single-repo local setup, `applicationset.yaml` uses automated sync acros
 2. **Production (`rendered/prod/*`)**:
    - **Gated promotion**: Either remove `syncPolicy.automated` (requiring explicit operator/pipeline `argocd app sync` after staging soak checks), or enforce CODEOWNERS + CI soak-test checks on PRs modifying `rendered/prod/**`.
    - **Sync windows**: Restrict automated prod syncs to approved change windows via Argo CD `AppProject.spec.syncWindows`, allowing manual emergency rollbacks at any time.
-   - **Scoped `AppProject` RBAC**: Bind each team's `AppProject` to its dedicated namespaces and allowed resource kinds so a single service repo cannot mutate cluster-scoped objects.
+   - **Scoped `AppProject` RBAC** (implemented, see Experiment 06): each team's `AppProject` is bound to its dedicated namespaces and allowed resource kinds, so a single service cannot mutate cluster-scoped objects or another team's namespace.

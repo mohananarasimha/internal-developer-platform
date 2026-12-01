@@ -13,7 +13,11 @@ from idp_cli.policy import SpecParseError
 from idp_cli.renderer import RenderError, render_environment
 from idp_cli.schema import ServiceSpec
 from idp_cli.tenancy import (
+    SERVICE_KINDS,
+    TEAM_ROLE,
     TeamQuota,
+    build_team_project,
+    build_team_role,
     build_tenant_manifests,
     cpu_millicores,
     load_teams,
@@ -53,7 +57,7 @@ def test_repo_teams_load_and_bundle_shape() -> None:
     kinds = [(d["kind"], d["metadata"]["name"]) for d in docs]
     assert kinds == [
         ("Namespace", "payments-team-prod"),
-        ("RoleBinding", "team-edit"),
+        ("RoleBinding", "team-developer"),
         ("ResourceQuota", "team-quota"),
         ("LimitRange", "team-defaults"),
         ("NetworkPolicy", "default-deny-ingress"),
@@ -63,7 +67,9 @@ def test_repo_teams_load_and_bundle_shape() -> None:
     ns_labels = docs[0]["metadata"]["labels"]
     assert ns_labels["pod-security.kubernetes.io/enforce"] == "restricted"
     assert ns_labels["idp.local/team"] == "payments-team"
+    assert docs[0]["metadata"]["annotations"] == {"argocd.argoproj.io/sync-options": "Prune=false"}
     assert docs[1]["subjects"][0]["name"] == "team:payments-team"
+    assert docs[1]["roleRef"]["name"] == TEAM_ROLE
     assert docs[2]["spec"]["hard"]["services.nodeports"] == "0"
 
     peer_rule = docs[6]["spec"]["ingress"][0]["from"][0]["namespaceSelector"]
@@ -71,6 +77,63 @@ def test_repo_teams_load_and_bundle_shape() -> None:
         {"key": "idp.local/team", "operator": "In", "values": ["ledger-team"]},
         {"key": "idp.local/environment", "operator": "In", "values": ["prod"]},
     ]
+
+
+def _granted(rules: list[dict], group: str, resource: str) -> set[str]:
+    return {
+        verb
+        for rule in rules
+        if group in rule["apiGroups"] and resource in rule["resources"]
+        for verb in rule["verbs"]
+    }
+
+
+def test_team_role_cannot_change_the_tenant_boundary() -> None:
+    rules = build_team_role()["rules"]
+    for group, resource in (
+        ("networking.k8s.io", "networkpolicies"),
+        ("", "resourcequotas"),
+        ("", "limitranges"),
+    ):
+        assert _granted(rules, group, resource) == {"get", "list", "watch"}, resource
+    for group, resource in (
+        ("rbac.authorization.k8s.io", "rolebindings"),
+        ("rbac.authorization.k8s.io", "roles"),
+        ("", "namespaces"),
+    ):
+        assert _granted(rules, group, resource) == set(), resource
+    # Workloads belong to Argo CD; people may restart pods, debug, and scale in an emergency.
+    assert _granted(rules, "apps", "deployments") == {"get", "list", "watch"}
+    assert _granted(rules, "", "pods") >= {"delete"}
+    assert _granted(rules, "", "pods/exec") == {"create"}
+    assert _granted(rules, "apps", "deployments/scale") == {"get", "patch", "update"}
+    assert not any("*" in r["verbs"] or "*" in r["resources"] for r in rules)
+
+
+def test_team_project_limits_destinations_and_kinds() -> None:
+    project = build_team_project(load_teams(TEAMS_DIR)["payments-team"])
+    assert project["metadata"]["name"] == "team-payments-team"
+    assert project["metadata"]["labels"]["idp.local/component"] == "argocd-project"
+    spec = project["spec"]
+    assert sorted(d["namespace"] for d in spec["destinations"]) == [
+        "payments-team-prod",
+        "payments-team-staging",
+    ]
+    assert spec["clusterResourceWhitelist"] == []
+    assert spec["sourceRepos"] == [
+        "https://github.com/mohananarasimha/internal-developer-platform.git"
+    ]
+
+
+def test_project_whitelist_matches_every_kind_the_chart_renders() -> None:
+    rendered = set()
+    for manifest in (REPO_ROOT / "rendered").glob("*/*/manifests.yaml"):
+        for doc in yaml.safe_load_all(manifest.read_text(encoding="utf-8")):
+            if doc:
+                group = doc["apiVersion"].rpartition("/")[0]
+                rendered.add((group, doc["kind"]))
+    assert rendered, "no rendered manifests found"
+    assert rendered == set(SERVICE_KINDS)
 
 
 def test_team_without_peers_has_no_peer_policy() -> None:
@@ -147,13 +210,21 @@ def test_cli_render_tenants_writes_every_team_and_env(tmp_path: Path) -> None:
         app, ["render-tenants", "--teams-dir", str(TEAMS_DIR), "--out-dir", str(out)]
     )
     assert res.exit_code == 0, res.output
-    written = sorted(p.relative_to(out).as_posix() for p in out.rglob("tenant.yaml"))
+    written = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.yaml"))
     assert written == [
+        "_platform/team-role.yaml",
+        "ledger-team/appproject.yaml",
         "ledger-team/prod/tenant.yaml",
         "ledger-team/staging/tenant.yaml",
+        "payments-team/appproject.yaml",
         "payments-team/prod/tenant.yaml",
         "payments-team/staging/tenant.yaml",
     ]
 
-    res = runner.invoke(app, ["render-tenants", "--teams-dir", str(tmp_path / "missing")])
+    failed_out = tmp_path / "failed"
+    res = runner.invoke(
+        app,
+        ["render-tenants", "--teams-dir", str(tmp_path / "missing"), "--out-dir", str(failed_out)],
+    )
     assert res.exit_code == 2
+    assert not failed_out.exists()

@@ -20,7 +20,9 @@ spec:
         idp.local/environment: "{{path[1]}}"
         idp.local/service: "{{path[2]}}"
     spec:
-      project: default
+      # Per-team AppProject (rendered-tenants/<team>/appproject.yaml): Argo CD refuses any
+      # destination outside the owner's namespaces and any kind the chart does not render.
+      project: "team-{{metadata.owner}}"
       source:
         repoURL: https://github.com/mohananarasimha/internal-developer-platform.git
         targetRevision: main

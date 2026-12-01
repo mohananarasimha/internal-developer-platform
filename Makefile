@@ -45,9 +45,15 @@ drift-check: render
 	@untracked="$$(git ls-files --others --exclude-standard rendered/ rendered-tenants/)"; \
 		test -z "$$untracked" || { echo "Untracked rendered output:"; echo "$$untracked"; exit 1; }
 
+# AppProject is an Argo CD CRD: validated against the datreeio CRDs-catalog, pinned.
+CRDS_CATALOG := https://raw.githubusercontent.com/datreeio/CRDs-catalog/b50f3fbc45169a14b6d2d3f767b32fd96ef4a3fa
+
 schema-check:
 	$(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION) \
-		rendered/*/*/manifests.yaml rendered-tenants/*/*/tenant.yaml
+		-schema-location default \
+		-schema-location '$(CRDS_CATALOG)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+		rendered/*/*/manifests.yaml rendered-tenants/_platform/*.yaml \
+		rendered-tenants/*/appproject.yaml rendered-tenants/*/*/tenant.yaml
 
 check: lint test app-test gitops-lint helm-lint validate drift-check schema-check
 

@@ -1,5 +1,7 @@
-# Platform-owned tenant bundles (namespace, RBAC, quota, LimitRange, NetworkPolicy) for every
-# team and environment. prune is off on purpose: removing a team from Git must not delete a
+# Platform-owned tenant bundles for every team and environment: namespace, RBAC, quota,
+# LimitRange, NetworkPolicy, plus the team ClusterRole and per-team AppProjects. prune is on,
+# so renamed or removed RBAC and policies do not linger. Namespaces carry
+# argocd.argoproj.io/sync-options: Prune=false: removing a team from Git must not delete a
 # namespace that may still hold workloads; offboarding is a reviewed manual step.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -18,7 +20,7 @@ spec:
     server: https://kubernetes.default.svc
   syncPolicy:
     automated:
-      prune: false
+      prune: true
       selfHeal: true
     syncOptions:
       - ApplyOutOfSyncOnly=true
