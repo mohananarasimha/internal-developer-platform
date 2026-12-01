@@ -53,6 +53,8 @@ Shared: 3 trials. Tenant: 2 trials. Raw rows are in [`results/`](results/).
 | Traffic: ledger staging pod → payments-api in prod | n/a (single namespace) | BLOCKED ×2 (`timed out`) |
 | Runaway 10-replica Deployment | 10/10 pods created ×3 | 5/10 ×2: `exceeded quota: team-quota, requested: pods=1, used: pods=6, limited: pods=6` |
 
+**Correction, `pods/exec` row:** [`run-experiment.sh`](run-experiment.sh) ran `auth can-i create pods/exec`, which kubectl reads as "create a pod *named* `exec`", not the exec subresource (that needs `--subresource=exec`). The row therefore measured `create pods`. The conclusion still holds: Experiment 06 re-checked `edit` with `--subresource=exec` and it answers `yes`, and the tenant namespaces grant payments nothing in ledger's namespace.
+
 In tenant mode, the existing `payments-api` pod plus 5 runaway pods reached the 6-pod limit. CPU (6 × 250m = 1.5 of 2 limit) was not the binding constraint.
 
 **Shared trial 1, control probe:** the same-namespace probe failed with `URLError` (the reason was not captured in that version of the script). It ran a few seconds after the Services were created. The second probe in the same namespace, a few seconds later, succeeded, and so did every probe in trials 2 and 3. Since then the script logs the error reason and waits for a ready EndpointSlice before probing. I report trial 1 as a setup timing failure, not as a result about isolation.
@@ -90,4 +92,4 @@ Namespace-per-team is what makes RBAC, NetworkPolicy and quota meaningful. Put t
 - Identities are impersonated (`--as`, `--as-group`). There is no real identity provider or OIDC group mapping on kind.
 - Network checks probe Service ClusterIPs on one CNI (kindnet). Egress is not restricted by the tenant bundle; it was not tested.
 - Each check ran a handful of times on a deterministic setup (3 shared, 2 tenant trials). These are pass/fail facts about this configuration, not rates.
-- Not covered: Argo CD `AppProject` per team. Today any `services/*/service.yaml` can name any team in `metadata.owner`, and CODEOWNERS on `services/` and `teams/` is the intended control. Also not covered: a custom team role without NetworkPolicy write, and node-level isolation (shared nodes, noisy-neighbour CPU).
+- Not covered here: Argo CD `AppProject` per team and a custom team role without NetworkPolicy write (both measured in [Experiment 06](../06-team-role-and-projects/README.md)), and node-level isolation (shared nodes, noisy-neighbour CPU).

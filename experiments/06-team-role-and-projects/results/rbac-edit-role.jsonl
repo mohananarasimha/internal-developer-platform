@@ -1,0 +1,14 @@
+{"namespace": "exp06-edit-check", "verb": "delete", "resource": "networkpolicies", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "create", "resource": "networkpolicies", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "delete", "resource": "resourcequotas", "allowed": "no"}
+{"namespace": "exp06-edit-check", "verb": "create", "resource": "rolebindings", "allowed": "no"}
+{"namespace": "exp06-edit-check", "verb": "patch", "resource": "deployments", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "create", "resource": "deployments", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "patch", "resource": "deployments/scale", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "delete", "resource": "pods", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "create", "resource": "pods/exec", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "get", "resource": "pods/log", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "get", "resource": "secrets", "allowed": "yes"}
+{"namespace": "exp06-edit-check", "verb": "create", "resource": "secrets", "allowed": "yes"}
+{"namespace": "ledger-team-staging", "verb": "get", "resource": "secrets", "allowed": "no"}
+{"namespace": "ledger-team-staging", "verb": "delete", "resource": "pods", "allowed": "no"}

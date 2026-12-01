@@ -1,0 +1,15 @@
+{"namespace": "payments-team-staging", "verb": "delete", "resource": "networkpolicies", "allowed": "no"}
+{"namespace": "payments-team-staging", "verb": "create", "resource": "networkpolicies", "allowed": "no"}
+{"namespace": "payments-team-staging", "verb": "delete", "resource": "resourcequotas", "allowed": "no"}
+{"namespace": "payments-team-staging", "verb": "create", "resource": "rolebindings", "allowed": "no"}
+{"namespace": "payments-team-staging", "verb": "patch", "resource": "deployments", "allowed": "no"}
+{"namespace": "payments-team-staging", "verb": "create", "resource": "deployments", "allowed": "no"}
+{"namespace": "payments-team-staging", "verb": "patch", "resource": "deployments/scale", "allowed": "yes"}
+{"namespace": "payments-team-staging", "verb": "delete", "resource": "pods", "allowed": "yes"}
+{"namespace": "payments-team-staging", "verb": "create", "resource": "pods/exec", "allowed": "yes"}
+{"namespace": "payments-team-staging", "verb": "get", "resource": "pods/log", "allowed": "yes"}
+{"namespace": "payments-team-staging", "verb": "get", "resource": "secrets", "allowed": "yes"}
+{"namespace": "payments-team-staging", "verb": "create", "resource": "secrets", "allowed": "no"}
+{"namespace": "ledger-team-staging", "verb": "get", "resource": "secrets", "allowed": "no"}
+{"namespace": "ledger-team-staging", "verb": "delete", "resource": "pods", "allowed": "no"}
+{"check": "rolebindings", "namespace": "payments-team-staging", "value": "team-developer=idp-team-developer "}
