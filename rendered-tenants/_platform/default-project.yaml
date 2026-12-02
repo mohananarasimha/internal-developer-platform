@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: idp-platform
+    idp.local/component: argocd-project
+spec:
+  description: Locked. Service Applications use team-<team>; tenant bundles use idp-platform.
+  sourceRepos: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: locked.idp.local
+    kind: Nothing

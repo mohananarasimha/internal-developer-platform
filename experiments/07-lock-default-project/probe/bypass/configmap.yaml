@@ -1,0 +1,9 @@
+# Harmless stand-in for "an Application in the default project can write another team's namespace".
+# run-checks.sh deletes it after the check.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: exp07-probe
+  namespace: ledger-team-staging
+data:
+  probe: should-not-exist

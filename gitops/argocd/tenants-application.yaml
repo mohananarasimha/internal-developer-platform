@@ -9,7 +9,10 @@ metadata:
   name: idp-tenants
   namespace: argocd
 spec:
-  project: default
+  # Not the wildcard default project: that project permits every repo, namespace and kind.
+  # idp-platform permits this repo, the tenant namespaces plus argocd, and the tenant-bundle
+  # kinds only. See experiments/07-lock-default-project.
+  project: idp-platform
   source:
     repoURL: https://github.com/mohananarasimha/internal-developer-platform.git
     targetRevision: main

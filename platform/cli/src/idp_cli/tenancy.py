@@ -31,6 +31,7 @@ TEAM_ROLE = "idp-team-developer"
 ARGOCD_NAMESPACE = "argocd"
 REPO_URL = "https://github.com/mohananarasimha/internal-developer-platform.git"
 PROJECT_LABEL = {"idp.local/component": "argocd-project"}
+PLATFORM_PROJECT = "idp-platform"
 # Exactly the kinds platform/charts/web-service renders. Anything else in a service
 # Application (Namespace, RBAC, NetworkPolicy, quota, cluster-scoped objects) is refused
 # by Argo CD at sync time, even if it reaches rendered/ without going through the renderer.
@@ -39,6 +40,19 @@ SERVICE_KINDS: tuple[tuple[str, str], ...] = (
     ("", "Service"),
     ("autoscaling", "HorizontalPodAutoscaler"),
     ("policy", "PodDisruptionBudget"),
+)
+# Exactly the kinds render_tenants writes. idp-tenants runs in this project, so an
+# Application placed here can still create any object of these kinds.
+PLATFORM_CLUSTER_KINDS: tuple[tuple[str, str], ...] = (
+    ("", "Namespace"),
+    ("rbac.authorization.k8s.io", "ClusterRole"),
+)
+PLATFORM_NAMESPACE_KINDS: tuple[tuple[str, str], ...] = (
+    ("", "LimitRange"),
+    ("", "ResourceQuota"),
+    ("argoproj.io", "AppProject"),
+    ("networking.k8s.io", "NetworkPolicy"),
+    ("rbac.authorization.k8s.io", "RoleBinding"),
 )
 _READ = ["get", "list", "watch"]
 # Deployments are owned by Argo CD; people read and debug them. NetworkPolicy, RBAC,
@@ -395,6 +409,65 @@ def build_team_project(team: TeamSpec) -> dict[str, Any]:
     }
 
 
+def build_platform_project(teams: dict[str, TeamSpec]) -> dict[str, Any]:
+    """AppProject for idp-tenants: this repo, tenant namespaces, tenant-bundle kinds only."""
+    destinations = [
+        {"server": "https://kubernetes.default.svc", "namespace": tenant_namespace(name, env)}
+        for name in sorted(teams)
+        for env in ALL_ENVIRONMENTS
+    ]
+    destinations.append(
+        {"server": "https://kubernetes.default.svc", "namespace": ARGOCD_NAMESPACE}
+    )
+    return {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "AppProject",
+        "metadata": {
+            "name": PLATFORM_PROJECT,
+            "namespace": ARGOCD_NAMESPACE,
+            "labels": {"app.kubernetes.io/managed-by": "idp-platform", **PROJECT_LABEL},
+        },
+        "spec": {
+            "description": "Platform-owned tenant bundles. Not for service Applications.",
+            "sourceRepos": [REPO_URL],
+            "destinations": destinations,
+            "clusterResourceWhitelist": [
+                {"group": group, "kind": kind} for group, kind in PLATFORM_CLUSTER_KINDS
+            ],
+            "namespaceResourceWhitelist": [
+                {"group": group, "kind": kind} for group, kind in PLATFORM_NAMESPACE_KINDS
+            ],
+        },
+    }
+
+
+def build_locked_default_project() -> dict[str, Any]:
+    """Replace Argo CD's wildcard default project.
+
+    An empty namespaceResourceWhitelist means all namespaced kinds are allowed, so the
+    lock names a kind that nothing renders. Cluster resources are denied when their
+    whitelist is empty. Empty sourceRepos and destinations match nothing.
+    """
+    return {
+        "apiVersion": "argoproj.io/v1alpha1",
+        "kind": "AppProject",
+        "metadata": {
+            "name": "default",
+            "namespace": ARGOCD_NAMESPACE,
+            "labels": {"app.kubernetes.io/managed-by": "idp-platform", **PROJECT_LABEL},
+        },
+        "spec": {
+            "description": (
+                "Locked. Service Applications use team-<team>; tenant bundles use idp-platform."
+            ),
+            "sourceRepos": [],
+            "destinations": [],
+            "clusterResourceWhitelist": [],
+            "namespaceResourceWhitelist": [{"group": "locked.idp.local", "kind": "Nothing"}],
+        },
+    }
+
+
 def _write(target: Path, docs: list[dict[str, Any]]) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
@@ -407,7 +480,11 @@ def render_tenants(teams_dir: Path, out_dir: Path) -> list[Path]:
     """Write the shared team ClusterRole, then per team an AppProject and one
     ``<team>/<env>/tenant.yaml`` per environment."""
     teams = load_teams(teams_dir)
-    written = [_write(out_dir / "_platform" / "team-role.yaml", [build_team_role()])]
+    written = [
+        _write(out_dir / "_platform" / "team-role.yaml", [build_team_role()]),
+        _write(out_dir / "_platform" / "platform-project.yaml", [build_platform_project(teams)]),
+        _write(out_dir / "_platform" / "default-project.yaml", [build_locked_default_project()]),
+    ]
     for name, team in teams.items():
         written.append(_write(out_dir / name / "appproject.yaml", [build_team_project(team)]))
         for env in ALL_ENVIRONMENTS:

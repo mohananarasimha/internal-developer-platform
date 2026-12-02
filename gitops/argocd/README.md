@@ -13,6 +13,8 @@ This directory defines the Argo CD Applications that reconcile platform-owned te
 
   Plus one AppProject per team (`rendered-tenants/<team>/appproject.yaml`): destinations limited to the team's namespaces, no cluster-scoped kinds, and only the kinds the chart renders.
 
+  `idp-tenants` itself runs in `idp-platform` (`rendered-tenants/_platform/platform-project.yaml`): this repo only, destinations limited to the tenant namespaces and `argocd`, cluster kinds limited to Namespace and ClusterRole, namespaced kinds limited to what the tenant bundle renders. `rendered-tenants/_platform/default-project.yaml` replaces Argo CD's wildcard `default` project with an empty repo list, an empty destination list, and a namespaced whitelist of a kind nothing renders. An empty namespaced whitelist would allow every namespaced kind.
+
   `prune: true`, but Namespaces carry `argocd.argoproj.io/sync-options: Prune=false`: removing a team from Git never deletes a namespace automatically, while stale RBAC and policies are pruned.
 - `argocd-cm.yaml`: Sets `application.resourceTrackingMethod: annotation` in `argocd/argocd-cm`. Applied by `platform/kind/bootstrap.sh --with-argocd` right after installing Argo CD `v2.14.2`.
 - `applicationset.yaml`: Uses Argo CD's Git files generator over `rendered/*/*/values.yaml` (`rendered/<env>/<service>`). It reconciles `manifests.yaml` into the `namespace` recorded in that values file, which is the owning team's tenant namespace, in AppProject `team-<owner>`, with `prune: true`, `selfHeal: true`, and `CreateNamespace=false`.

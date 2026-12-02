@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: exp07-probe
+  namespace: ledger-team-staging
+data:
+  probe: should-not-exist

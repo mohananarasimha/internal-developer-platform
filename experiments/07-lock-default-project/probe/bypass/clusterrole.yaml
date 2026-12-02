@@ -1,0 +1,7 @@
+# Harmless stand-in for "an Application in the default project can create cluster-scoped RBAC".
+# rules is empty: this grants nothing. run-checks.sh deletes it after the check.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: exp07-probe
+rules: []

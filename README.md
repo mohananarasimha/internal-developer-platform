@@ -44,7 +44,7 @@ Each team declares itself once in `teams/<team>.yaml` (identity group, per-envir
 
 Each team also gets an Argo CD AppProject `team-<team>` (`rendered-tenants/<team>/appproject.yaml`), and the ApplicationSet puts every service Application in its owner's project. The project allows only the team's two namespaces, no cluster-scoped objects, and only the kinds the chart renders (Deployment, Service, HorizontalPodAutoscaler, PodDisruptionBudget). Argo CD enforces this at sync time, independently of CI and the renderer.
 
-Argo CD Application `idp-tenants` syncs `rendered-tenants/` with `prune: true`, so renamed or removed RBAC and policies are cleaned up. Namespaces are annotated `argocd.argoproj.io/sync-options: Prune=false`, so deleting a team file never deletes a namespace that still holds workloads.
+Argo CD Application `idp-tenants` syncs `rendered-tenants/` in AppProject `idp-platform` (this repo, the tenant namespaces plus `argocd`, and the tenant-bundle kinds only) with `prune: true`, so renamed or removed RBAC and policies are cleaned up. Namespaces are annotated `argocd.argoproj.io/sync-options: Prune=false`, so deleting a team file never deletes a namespace that still holds workloads. The `default` project is rendered locked: no source repos, no destinations, no cluster kinds, and a namespaced whitelist of a kind nothing uses. Argo CD's install leaves `default` open to every repo and kind; the rendered project replaces that.
 
 ### Deterministic Sizing Profiles
 
