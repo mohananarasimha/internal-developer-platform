@@ -98,7 +98,7 @@ A wildcard project anywhere in the cluster is a bypass around every tighter proj
 
 ## LIMITATIONS
 
-- Probe Applications were created as cluster admin. This measures what the projects allow, not who may create an Application. Argo CD RBAC is still the default install policy.
+- Probe Applications were created as cluster admin. This measures what the projects allow. Who may call the Argo CD API is measured in [Experiment 08](../08-argocd-rbac/README.md).
 - `idp-platform` can create any ClusterRole and can edit tenant NetworkPolicies, RoleBindings, quotas and AppProjects. Restricting those by object name was not attempted. AppProject has no name whitelist.
 - Self-heal was timed twice (2 s and 54 s) on one cluster. The poll interval is 2 s, so the first trial is "within one poll after the first check", not a sub-second measurement.
 - During the measurement, `idp-tenants` tracked branch `exp07-lock-default-project` at `30c7599` so Argo CD could read the lock before it was on `main`. It has to be pointed back at `main` once this change is merged. The service Applications were already on `main`.
