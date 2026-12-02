@@ -111,7 +111,7 @@ A team boundary has to hold on every write path: the Kubernetes API and the GitO
 ## LIMITATIONS
 
 - Identities are impersonated. There is no real IdP or OIDC group mapping on kind, and Argo CD's own RBAC (who may create or edit Applications) was not configured. The test Applications were created as cluster admin, so this tests what the project allows, not who may create an Application.
-- `idp-tenants` still runs in the `default` project, which remains fully wildcarded. Anyone allowed to create Applications in `default` bypasses the team projects. Restricting `default` (or moving `idp-tenants` to a platform project) was not done here.
+- `idp-tenants` ran in the wildcard `default` project when these results were recorded. [Experiment 07](../07-lock-default-project/README.md) moves it to `idp-platform` and locks `default`.
 - The team can still read its own Secrets, exec into its own pods and delete them. That is intended, but it means a compromised team identity can read its own credentials.
 - `metadata.owner` in `services/*/service.yaml` still decides which project a service lands in. CODEOWNERS on `services/` and `teams/` remains the control for who may set it.
 - Each check ran once on a deterministic setup. These are pass/fail facts about this configuration, not rates. Migration timing was observed once and not recorded.

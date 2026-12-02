@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: idp-platform
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: idp-platform
+    idp.local/component: argocd-project
+spec:
+  description: Platform-owned tenant bundles. Not for service Applications.
+  sourceRepos:
+  - https://github.com/mohananarasimha/internal-developer-platform.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: ledger-team-staging
+  - server: https://kubernetes.default.svc
+    namespace: ledger-team-prod
+  - server: https://kubernetes.default.svc
+    namespace: payments-team-staging
+  - server: https://kubernetes.default.svc
+    namespace: payments-team-prod
+  - server: https://kubernetes.default.svc
+    namespace: argocd
+  clusterResourceWhitelist:
+  - group: ''
+    kind: Namespace
+  - group: rbac.authorization.k8s.io
+    kind: ClusterRole
+  namespaceResourceWhitelist:
+  - group: ''
+    kind: LimitRange
+  - group: ''
+    kind: ResourceQuota
+  - group: argoproj.io
+    kind: AppProject
+  - group: networking.k8s.io
+    kind: NetworkPolicy
+  - group: rbac.authorization.k8s.io
+    kind: RoleBinding

@@ -1,0 +1,3 @@
+{"conditions": [["InvalidSpecError", "application destination server 'https://kubernetes.default.svc' and namespace 'ledger-team-staging' do not match any of the allowed destinations in project 'default'"], ["InvalidSpecError", "application repo https://github.com/mohananarasimha/internal-developer-platform.git is not permitted in project 'default'"]], "sync": "Unknown", "operation_phase": null, "operation_message": "", "resources": [], "app": "exp07-default-bypass", "revision": "exp07-lock-default-project"}
+{"check": "clusterrole_exists", "value": ""}
+{"check": "configmap_exists", "value": ""}

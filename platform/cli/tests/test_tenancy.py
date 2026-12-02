@@ -13,9 +13,13 @@ from idp_cli.policy import SpecParseError
 from idp_cli.renderer import RenderError, render_environment
 from idp_cli.schema import ServiceSpec
 from idp_cli.tenancy import (
+    PLATFORM_CLUSTER_KINDS,
+    PLATFORM_NAMESPACE_KINDS,
     SERVICE_KINDS,
     TEAM_ROLE,
     TeamQuota,
+    build_locked_default_project,
+    build_platform_project,
     build_team_project,
     build_team_role,
     build_tenant_manifests,
@@ -125,6 +129,44 @@ def test_team_project_limits_destinations_and_kinds() -> None:
     ]
 
 
+def test_platform_project_covers_tenant_namespaces_and_rendered_kinds() -> None:
+    teams = load_teams(TEAMS_DIR)
+    spec = build_platform_project(teams)["spec"]
+    assert sorted(d["namespace"] for d in spec["destinations"]) == [
+        "argocd",
+        "ledger-team-prod",
+        "ledger-team-staging",
+        "payments-team-prod",
+        "payments-team-staging",
+    ]
+    assert spec["sourceRepos"] == [
+        "https://github.com/mohananarasimha/internal-developer-platform.git"
+    ]
+    rendered: set[tuple[str, str]] = set()
+    for manifest in (REPO_ROOT / "rendered-tenants").rglob("*.yaml"):
+        for doc in yaml.safe_load_all(manifest.read_text(encoding="utf-8")):
+            if doc:
+                rendered.add((doc["apiVersion"].rpartition("/")[0], doc["kind"]))
+    assert rendered == set(PLATFORM_CLUSTER_KINDS) | set(PLATFORM_NAMESPACE_KINDS)
+    assert {(e["group"], e["kind"]) for e in spec["clusterResourceWhitelist"]} == set(
+        PLATFORM_CLUSTER_KINDS
+    )
+    assert {(e["group"], e["kind"]) for e in spec["namespaceResourceWhitelist"]} == set(
+        PLATFORM_NAMESPACE_KINDS
+    )
+
+
+def test_locked_default_project_matches_nothing() -> None:
+    spec = build_locked_default_project()["spec"]
+    assert spec["sourceRepos"] == []
+    assert spec["destinations"] == []
+    assert spec["clusterResourceWhitelist"] == []
+    # An empty whitelist would allow every namespaced kind. This names one that is never rendered.
+    assert spec["namespaceResourceWhitelist"] == [
+        {"group": "locked.idp.local", "kind": "Nothing"}
+    ]
+
+
 def test_project_whitelist_matches_every_kind_the_chart_renders() -> None:
     rendered = set()
     for manifest in (REPO_ROOT / "rendered").glob("*/*/manifests.yaml"):
@@ -212,6 +254,8 @@ def test_cli_render_tenants_writes_every_team_and_env(tmp_path: Path) -> None:
     assert res.exit_code == 0, res.output
     written = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.yaml"))
     assert written == [
+        "_platform/default-project.yaml",
+        "_platform/platform-project.yaml",
         "_platform/team-role.yaml",
         "ledger-team/appproject.yaml",
         "ledger-team/prod/tenant.yaml",
