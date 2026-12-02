@@ -98,6 +98,8 @@ if [[ "${WITH_ARGOCD}" == "true" ]]; then
   kubectl --context "${KUBE_CONTEXT}" -n argocd rollout status deployment/argocd-server --timeout=300s
   echo "==> Switching Argo CD to annotation-based resource tracking"
   kubectl --context "${KUBE_CONTEXT}" apply -f "${REPO_ROOT}/gitops/argocd/argocd-cm.yaml"
+  echo "==> Applying Argo CD RBAC (payments can get/sync only team-payments-team)"
+  kubectl --context "${KUBE_CONTEXT}" apply -f "${REPO_ROOT}/gitops/argocd/argocd-rbac-cm.yaml"
   echo "==> Applying AppProjects (per-team, idp-platform, locked default)"
   kubectl --context "${KUBE_CONTEXT}" apply -R -f "${REPO_ROOT}/rendered-tenants" \
     -l 'idp.local/component=argocd-project'

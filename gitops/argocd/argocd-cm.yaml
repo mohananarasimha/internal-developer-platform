@@ -12,3 +12,6 @@ metadata:
     app.kubernetes.io/part-of: argocd
 data:
   application.resourceTrackingMethod: annotation
+  # Local lab account for Experiment 08. The password is not in git. It is set on the
+  # cluster with `argocd account update-password` and stored only in argocd-secret.
+  accounts.payments: apiKey, login

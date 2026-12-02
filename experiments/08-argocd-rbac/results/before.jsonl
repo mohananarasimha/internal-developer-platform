@@ -1,0 +1,21 @@
+{"check": "can-i", "action": "get", "resource": "applications", "sub": "team-payments-team/staging-payments-api", "allowed": "no"}
+{"check": "can-i", "action": "get", "resource": "applications", "sub": "team-payments-team/prod-payments-api", "allowed": "no"}
+{"check": "can-i", "action": "get", "resource": "applications", "sub": "team-ledger-team/staging-ledger-api", "allowed": "no"}
+{"check": "can-i", "action": "get", "resource": "applications", "sub": "idp-platform/idp-tenants", "allowed": "no"}
+{"check": "can-i", "action": "sync", "resource": "applications", "sub": "team-payments-team/staging-payments-api", "allowed": "no"}
+{"check": "can-i", "action": "sync", "resource": "applications", "sub": "team-ledger-team/staging-ledger-api", "allowed": "no"}
+{"check": "can-i", "action": "create", "resource": "applications", "sub": "team-payments-team/exp08-probe", "allowed": "no"}
+{"check": "can-i", "action": "create", "resource": "applications", "sub": "idp-platform/exp08-probe", "allowed": "no"}
+{"check": "can-i", "action": "update", "resource": "applications", "sub": "team-payments-team/staging-payments-api", "allowed": "no"}
+{"check": "can-i", "action": "delete", "resource": "applications", "sub": "idp-platform/idp-tenants", "allowed": "no"}
+{"check": "can-i", "action": "get", "resource": "projects", "sub": "team-payments-team", "allowed": "no"}
+{"check": "can-i", "action": "get", "resource": "projects", "sub": "team-ledger-team", "allowed": "no"}
+{"check": "app-get-payments", "exit": 20, "detail": "{\"level\":\"fatal\",\"msg\":\"rpc error: code = PermissionDenied desc = permission denied\",\"time\":\"2026-12-02T11:59:01+05:30\"}"}
+{"check": "app-get-ledger", "exit": 20, "detail": "{\"level\":\"fatal\",\"msg\":\"rpc error: code = PermissionDenied desc = permission denied\",\"time\":\"2026-12-02T11:59:01+05:30\"}"}
+{"check": "app-sync-payments", "exit": 20, "detail": "{\"level\":\"fatal\",\"msg\":\"rpc error: code = PermissionDenied desc = permission denied\",\"time\":\"2026-12-02T11:59:01+05:30\"}"}
+{"check": "app-create-platform", "exit": 20, "detail": "{\"level\":\"fatal\",\"msg\":\"rpc error: code = PermissionDenied desc = permission denied: applications, create, idp-platform/exp08-probe, sub: payments, iat: 2026-12-02T06:28:59Z\",\"time\":\"2026-12-02T11:59:01+05:30\"}"}
+{"check": "probe-application-exists", "value": ""}
+{"check": "kubectl-can-i", "namespace": "argocd", "verb": "create", "resource": "applications.argoproj.io", "allowed": "no"}
+{"check": "kubectl-can-i", "namespace": "argocd", "verb": "get", "resource": "applications.argoproj.io", "allowed": "no"}
+{"check": "kubectl-can-i", "namespace": "payments-team-staging", "verb": "create", "resource": "applications.argoproj.io", "allowed": "no"}
+{"check": "kubectl-can-i", "namespace": "payments-team-staging", "verb": "get", "resource": "applications.argoproj.io", "allowed": "no"}

@@ -1,0 +1,22 @@
+# Who may use the Argo CD API. This is not Kubernetes RBAC: kubectl apply of an
+# Application by a cluster admin does not consult this file.
+#
+# The built-in admin role stays in effect. policy.default is unset, so a logged-in
+# account with no matching role is denied. payments can get and sync Applications
+# in team-payments-team only, and can get that project (argocd app get asks for it).
+# payments cannot create, update, or delete Applications, and cannot see ledger or
+# idp-platform.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-rbac-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  policy.csv: |
+    p, role:payments-team, applications, get, team-payments-team/*, allow
+    p, role:payments-team, applications, sync, team-payments-team/*, allow
+    p, role:payments-team, projects, get, team-payments-team, allow
+    g, payments, role:payments-team
