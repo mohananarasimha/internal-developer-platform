@@ -1,0 +1,4 @@
+{"check": "default_project", "sourceRepos": ["*"], "destinations": [{"namespace": "*", "server": "*"}], "clusterResourceWhitelist": [{"group": "*", "kind": "*"}]}
+{"conditions": [], "sync": "Synced", "operation_phase": "Succeeded", "operation_message": "successfully synced (all tasks run)", "resources": ["ConfigMap/exp07-probe:Synced: configmap/exp07-probe created", "ClusterRole/exp07-probe:Synced: clusterrole.rbac.authorization.k8s.io/exp07-probe reconciled. reconciliation required create. clusterrole.rbac.authorization.k8s.io/exp07-probe configured. Warn"], "app": "exp07-default-bypass", "revision": "exp07-lock-default-project"}
+{"check": "clusterrole_exists", "value": "clusterrole.rbac.authorization.k8s.io/exp07-probe"}
+{"check": "configmap_exists", "value": "configmap/exp07-probe"}

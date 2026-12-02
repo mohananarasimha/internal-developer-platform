@@ -1,0 +1,6 @@
+{"conditions": [["SyncError", "Failed sync attempt to 30c7599a32a9d48cbb1e0d07c23c7ad3ea4da90e: one or more synchronization tasks are not valid"]], "sync": "OutOfSync", "operation_phase": "Failed", "operation_message": "one or more synchronization tasks are not valid", "resources": ["ConfigMap/exp07-probe:SyncFailed: resource :ConfigMap is not permitted in project idp-platform"], "app": "exp07-platform-configmap", "revision": "exp07-lock-default-project"}
+{"check": "clusterrole_exists", "value": ""}
+{"check": "configmap_exists", "value": ""}
+{"conditions": [], "sync": "Synced", "operation_phase": "Succeeded", "operation_message": "successfully synced (all tasks run)", "resources": ["ClusterRole/exp07-probe:Synced: clusterrole.rbac.authorization.k8s.io/exp07-probe reconciled. reconciliation required create. clusterrole.rbac.authorization.k8s.io/exp07-probe configured. Warn"], "app": "exp07-platform-clusterrole", "revision": "exp07-lock-default-project"}
+{"check": "clusterrole_exists", "value": "clusterrole.rbac.authorization.k8s.io/exp07-probe"}
+{"check": "configmap_exists", "value": ""}

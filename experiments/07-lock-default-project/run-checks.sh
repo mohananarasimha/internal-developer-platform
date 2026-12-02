@@ -81,7 +81,7 @@ wait_app() {
   local name="$1" i state
   for i in $(seq 1 30); do
     state="$(app_state "${name}")"
-    if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); raise SystemExit(0 if d.get("operation_phase") or d.get("conditions") else 1)' "${state}"; then
+    if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); phase=d.get("operation_phase"); types={c[0] for c in d.get("conditions") or []}; raise SystemExit(0 if phase in ("Succeeded","Failed","Error") or "InvalidSpecError" in types else 1)' "${state}"; then
       echo "${state}"
       return
     fi

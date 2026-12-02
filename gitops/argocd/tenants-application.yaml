@@ -21,6 +21,10 @@ spec:
       recurse: true
   destination:
     server: https://kubernetes.default.svc
+    # The project matches the Application's own destination, and an empty namespace matches
+    # nothing. Tenant objects name their namespace; cluster-scoped objects have none.
+    # argocd is on the idp-platform destination list because that is where AppProjects live.
+    namespace: argocd
   syncPolicy:
     automated:
       prune: true
