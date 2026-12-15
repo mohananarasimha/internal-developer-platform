@@ -1,2 +1,6 @@
-{"trial": "1", "sourceRepos": "[]", "seconds": "2"}
-{"trial": "2", "sourceRepos": "[]", "seconds": "54"}
+{"trial": "1", "sourceRepos": "[]", "seconds": "3", "sync_started_s": "1", "sync_finished_s": "1", "automated": "True"}
+{"trial": "2", "sourceRepos": "[]", "seconds": "132", "sync_started_s": "130", "sync_finished_s": "130", "automated": "True"}
+{"trial": "3", "sourceRepos": "[]", "seconds": "131", "sync_started_s": "130", "sync_finished_s": "130", "automated": "True"}
+{"trial": "4", "sourceRepos": "[]", "seconds": "132", "sync_started_s": "130", "sync_finished_s": "130", "automated": "True"}
+{"trial": "5", "sourceRepos": "[]", "seconds": "130", "sync_started_s": "130", "sync_finished_s": "130", "automated": "True"}
+{"trial": "6", "sourceRepos": "[]", "seconds": "133", "sync_started_s": "132", "sync_finished_s": "132", "automated": "True"}

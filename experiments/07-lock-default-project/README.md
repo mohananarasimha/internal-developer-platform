@@ -41,7 +41,7 @@ Where platform Applications are allowed to land: Argo CD's wildcard `default` pr
 - Whether the probe Application syncs, and the Argo CD condition or per-resource message.
 - Whether ClusterRole `exp07-probe` and ConfigMap `exp07-probe` exist after the sync attempt.
 - Whether `payments-team-staging` keeps its UID, and whether the five Applications stay `Synced/Healthy`.
-- Seconds from a hard refresh until `default.spec.sourceRepos` is `[]` again, after it was patched to `["*"]`.
+- Seconds from a hard refresh until `default.spec.sourceRepos` is `[]` again, after it was patched to `["*"]`, and when `idp-tenants`' last sync operation started and finished relative to that refresh.
 
 ## RESULT
 
@@ -83,7 +83,24 @@ After `destination.namespace` was set to `argocd` and the Application was hard-r
 
 ### Self-heal of the lock
 
-[`heal.jsonl`](results/heal.jsonl). Each trial patched `default.spec.sourceRepos` to `["*"]`, set a hard refresh on `idp-tenants`, and polled every 2 s. `sourceRepos` was `[]` again after **2 s** and **54 s**. Both trials ended with the rendered whitelist still in place (`locked.idp.local/Nothing`) and `idp-tenants` `Synced/Healthy`. The 54 s trial is not a fluke to drop: the same procedure produced both numbers, and this run does not explain the gap.
+The first measurement (two trials, merged in #22) restored the lock after 2 s and 54 s, and did not explain the gap. It was repeated on Dec 15 with six trials, 30 s apart, recording `idp-tenants`' `operationState` after each one.
+
+[`heal.jsonl`](results/heal.jsonl). Each trial patched `default.spec.sourceRepos` to `["*"]`, set a hard refresh on `idp-tenants`, and polled every 2 s (up to 180 s). Argo CD `v2.14.2`, no self-heal or reconciliation settings changed from the install.
+
+| Trial | Lock restored after | Sync started after the refresh | Started by |
+| --- | --- | --- | --- |
+| 1 | 3 s | 1 s | automated |
+| 2 | 132 s | 130 s | automated |
+| 3 | 131 s | 130 s | automated |
+| 4 | 132 s | 130 s | automated |
+| 5 | 130 s | 130 s | automated |
+| 6 | 133 s | 132 s | automated |
+
+Every trial was repaired by `idp-tenants`' automated self-heal, and every trial ended with `sourceRepos: []`, the rendered whitelist (`locked.idp.local/Nothing`) and `idp-tenants` `Synced/Healthy`. The lock was never restored by anything other than that sync.
+
+The hard refresh was seen immediately each time. The controller log ([`heal-controller.log`](results/heal-controller.log), filtered to `idp-tenants`) shows why trials 2–6 waited. On each of those refreshes it logged `Skipping auto-sync: already attempted sync to d434f06… with timeout 0s (retrying in 2m9.5s)`. The automated syncs themselves were exactly **162 s** apart, five times in a row (07:57:25, 08:00:07, 08:02:49, 08:05:31, 08:08:13, 08:10:55 UTC). Each trial started about 32 s after the previous sync (30 s gap plus the poll), so it waited the remaining ~130 s.
+
+The delay is Argo CD refusing to self-heal to the same revision again too soon after its last attempt, not the detection. 162 s is `2 × 3⁴`, which fits Argo CD's self-heal backoff defaults (2 s base, factor 3, 300 s cap). The earlier 54 s result is `2 × 3³`. This run does not show why the wait stayed at 162 s instead of growing to the cap.
 
 ## INTERPRETATION
 
@@ -91,15 +108,17 @@ After `destination.namespace` was set to `argocd` and the Application was hard-r
 - Locking `default` closes that path at spec validation, before any object is applied. The repo check and the destination check both fire.
 - `idp-platform` is the remaining privileged project. It refuses kinds the tenant bundle does not render (the ConfigMap), and it still accepts every object of a kind the bundle does render (the extra ClusterRole). Kind whitelists draw the boundary; they do not pin object names.
 - The Application's own destination namespace is part of the project check. Leaving it empty looks like "apply each object where it says", and Argo CD rejects it instead.
+- Self-heal is fast once and then rate-limited. A second widening of `default` within a few minutes of the last repair stayed open for about two minutes here, because the controller backs off repeated syncs to the same revision. A hard refresh does not bypass that.
 
 ## LESSON
 
-A wildcard project anywhere in the cluster is a bypass around every tighter project. The install default is that wildcard, so it has to be replaced and then reconciled from Git, or the next reinstall or hand-edit opens it again. The Application that owns the boundary needs a project of its own, with the destination namespace set, limited to the repos, namespaces and kinds that Application actually renders. Who is allowed to create an Application in that project is a separate control, and this lab does not configure Argo CD's own RBAC.
+A wildcard project anywhere in the cluster is a bypass around every tighter project. The install default is that wildcard, so it has to be replaced and then reconciled from Git, or the next reinstall or hand-edit opens it again. Reconciling from Git is a repair, not a guard: under repeated edits, self-heal left the project wide open for about 130 s each time. Preventing the edit (Argo CD and Kubernetes RBAC on AppProjects) is what closes that window. The Application that owns the boundary needs a project of its own, with the destination namespace set, limited to the repos, namespaces and kinds that Application actually renders. Who is allowed to create an Application in that project is a separate control, and this lab does not configure Argo CD's own RBAC.
 
 ## LIMITATIONS
 
 - Probe Applications were created as cluster admin. This measures what the projects allow. Who may call the Argo CD API is measured in [Experiment 08](../08-argocd-rbac/README.md).
 - `idp-platform` can create any ClusterRole and can edit tenant NetworkPolicies, RoleBindings, quotas and AppProjects. Restricting those by object name was not attempted. AppProject has no name whitelist.
-- Self-heal was timed twice (2 s and 54 s) on one cluster. The poll interval is 2 s, so the first trial is "within one poll after the first check", not a sub-second measurement.
+- Self-heal was timed six times on one cluster, all with a 30 s gap between trials. Longer gaps (letting the backoff reset) and the backoff settings themselves were not varied. The poll interval is 2 s, so trial 1's 3 s is "within about one poll", not a sub-second measurement.
+- The backoff explanation comes from the controller's log message and the 162 s spacing of its syncs. The backoff formula was not read from Argo CD's source for this version.
 - During the measurement, `idp-tenants` tracked branch `exp07-lock-default-project` at `30c7599` so Argo CD could read the lock before it was on `main`. It has to be pointed back at `main` once this change is merged. The service Applications were already on `main`.
 - The ClusterRole probe grants nothing (`rules: []`). It shows that creation is allowed, not that a privileged role was installed. The script's stored sync message is cut at 160 characters.
