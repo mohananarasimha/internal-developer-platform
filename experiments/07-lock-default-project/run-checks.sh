@@ -134,13 +134,17 @@ platform() {
 }
 
 heal() {
-  local out="${RESULTS}/heal.jsonl" trial start now spec
+  local out="${RESULTS}/heal.jsonl" trial start now spec op
+  local trials="${HEAL_TRIALS:-6}" gap="${HEAL_GAP_S:-30}"
   : > "${out}"
-  for trial in 1 2; do
+  for trial in $(seq 1 "${trials}"); do
+    if [[ "${trial}" != 1 ]]; then
+      sleep "${gap}"
+    fi
     k -n argocd patch appproject default --type merge -p '{"spec":{"sourceRepos":["*"]}}' >/dev/null
     start=$(date +%s)
     k -n argocd annotate application idp-tenants argocd.argoproj.io/refresh=hard --overwrite >/dev/null
-    for _ in $(seq 1 45); do
+    for _ in $(seq 1 90); do
       spec="$(k -n argocd get appproject default -o json | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["spec"].get("sourceRepos")))')"
       if [[ "${spec}" == "[]" ]]; then
         break
@@ -148,7 +152,21 @@ heal() {
       sleep 2
     done
     now=$(( $(date +%s) - start ))
-    row trial "${trial}" sourceRepos "${spec}" seconds "${now}" | tee -a "${out}"
+    op="$(k -n argocd get application idp-tenants -o json | python3 -c '
+import datetime, json, sys
+start = int(sys.argv[1])
+s = json.load(sys.stdin)["status"].get("operationState", {})
+def rel(key):
+    v = s.get(key)
+    if not v:
+        return "none"
+    t = datetime.datetime.strptime(v, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    return str(int(t.timestamp()) - start)
+print(rel("startedAt"), rel("finishedAt"), s.get("operation", {}).get("initiatedBy", {}).get("automated", False))
+' "${start}")"
+    set -- ${op}
+    row trial "${trial}" sourceRepos "${spec}" seconds "${now}" \
+      sync_started_s "$1" sync_finished_s "$2" automated "$3" | tee -a "${out}"
     if [[ "${spec}" != "[]" ]]; then
       echo "self-heal did not restore the lock; re-applying rendered default project" >&2
       k apply -f "${SCRIPT_DIR}/../../rendered-tenants/_platform/default-project.yaml" >/dev/null
