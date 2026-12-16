@@ -9,6 +9,7 @@ WITH_ARGOCD=false
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+TENANTS_DIR="${REPO_ROOT}/rendered-tenants"
 
 usage() {
   cat <<EOF
@@ -65,9 +66,13 @@ kind load docker-image "${IMAGE_TAG}" --name "${CLUSTER_NAME}"
 
 # Tenants first: service Applications use CreateNamespace=false and need these namespaces.
 echo "==> Applying tenant namespaces, RBAC, quotas, and NetworkPolicies (rendered-tenants/)"
-# AppProjects need Argo CD's CRDs, so they are applied after the Argo CD install below.
-kubectl --context "${KUBE_CONTEXT}" apply -R -f "${REPO_ROOT}/rendered-tenants" \
-  -l 'idp.local/component!=argocd-project'
+# kubectl resolves kinds before filtering by label, so do not pass it any
+# AppProject files until the Argo CD CRD is installed.
+tenant_files=(-f "${TENANTS_DIR}/_platform/team-role.yaml")
+for manifest in "${TENANTS_DIR}"/*/*/tenant.yaml; do
+  tenant_files+=(-f "${manifest}")
+done
+kubectl --context "${KUBE_CONTEXT}" apply "${tenant_files[@]}"
 
 synthetic_secret() {
   local ns="$1" name="$2"
@@ -94,6 +99,9 @@ if [[ "${WITH_ARGOCD}" == "true" ]]; then
     | kubectl --context "${KUBE_CONTEXT}" apply -f -
   kubectl --context "${KUBE_CONTEXT}" apply -n argocd \
     -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
+  kubectl --context "${KUBE_CONTEXT}" wait --for=condition=Established \
+    crd/appprojects.argoproj.io crd/applications.argoproj.io \
+    crd/applicationsets.argoproj.io --timeout=120s
   echo "==> Waiting for argocd-server deployment to become ready"
   kubectl --context "${KUBE_CONTEXT}" -n argocd rollout status deployment/argocd-server --timeout=300s
   echo "==> Switching Argo CD to annotation-based resource tracking"
@@ -101,8 +109,12 @@ if [[ "${WITH_ARGOCD}" == "true" ]]; then
   echo "==> Applying Argo CD RBAC (payments can get/sync only team-payments-team)"
   kubectl --context "${KUBE_CONTEXT}" apply -f "${REPO_ROOT}/gitops/argocd/argocd-rbac-cm.yaml"
   echo "==> Applying AppProjects (per-team, idp-platform, locked default)"
-  kubectl --context "${KUBE_CONTEXT}" apply -R -f "${REPO_ROOT}/rendered-tenants" \
-    -l 'idp.local/component=argocd-project'
+  project_files=(-f "${TENANTS_DIR}/_platform/platform-project.yaml"
+    -f "${TENANTS_DIR}/_platform/default-project.yaml")
+  for manifest in "${TENANTS_DIR}"/*/appproject.yaml; do
+    project_files+=(-f "${manifest}")
+  done
+  kubectl --context "${KUBE_CONTEXT}" apply "${project_files[@]}"
   echo "==> Applying platform tenants Application"
   kubectl --context "${KUBE_CONTEXT}" apply -f "${REPO_ROOT}/gitops/argocd/tenants-application.yaml"
   echo "==> Applying GitOps ApplicationSet"

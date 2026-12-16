@@ -1,6 +1,6 @@
 # Experiment 02: Failed Rollouts Behind a Service (Readiness vs. Liveness)
 
-> **Namespace change after these results.** The results below were measured before team tenancy, with the service in namespace `prod` and the client in `default`. The script now targets `payments-team-prod` and runs the client in that namespace, because the tenant NetworkPolicy only admits same-namespace and peer-team traffic. It has not been re-run since.
+> **Namespace change.** The original results below predate team tenancy. The current script runs both the service and its client in `payments-team-prod`; the tenant NetworkPolicy permits same-namespace and explicitly allowed peer-team traffic. See the fresh-cluster re-run under RESULT.
 
 ## QUESTION
 
@@ -46,9 +46,11 @@ Measured live (second full run after fixing the rollback helper; the first run s
 - Events: B shows only `Readiness probe failed: ... 503` for the surge pod. D shows `Liveness probe failed: ... 503` followed by restarts.
 - The Deployment stayed `Available=True` (`MinimumReplicasAvailable`) in every case.
 
+On a fresh two-node kind v1.35.0 cluster with tenancy enabled, all four baseline endpoints returned HTTP 200. Cases B and C both hit `ProgressDeadlineExceeded` (rollout status exit 1), with 220/220 and 169/169 successful in-cluster requests respectively. Case D recorded two surge-pod restarts and 377/377 successful requests. The final rollback restored two ready endpoints with no unready endpoints.
+
 ## INTERPRETATION
 
-- Readiness gating works through the Service: the failing pod was listed as not ready in the EndpointSlice and received no client traffic, so 625 requests across B and C had zero errors.
+- Readiness gating works through the Service: the failing pod was listed as not ready in the EndpointSlice and received no client traffic, so all 400 requests across B and C in the original run succeeded.
 - Splitting liveness (`/livez`) from readiness (`/healthz`) is what kept the failing pod from restarting in B. In D the only change was the liveness path, and the same fault produced 2 restarts in 90 s. Users were still protected by readiness, but in a real dependency outage a coupled liveness probe restarts every pod that cannot reach the dependency, which turns a partial failure into restart churn and cold starts.
 - `maxUnavailable: 0` + `maxSurge: 1` limit a bad revision to one extra pod. The rollout stalls visibly (`ProgressDeadlineExceeded`) instead of replacing healthy pods.
 
