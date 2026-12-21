@@ -9,7 +9,7 @@ description = "Declarative Internal Developer Platform CLI for validating and re
 requires-python = ">=3.11"
 dependencies = [
   "pydantic>=2.7",
-  "pyyaml>=6.0.4",
+  "pyyaml>=6.0.5",
   "typer>=0.29.2",
   "rich>=15.0.0",
 ]
